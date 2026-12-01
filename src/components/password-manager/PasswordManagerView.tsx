@@ -5,7 +5,7 @@ import { useFieldArray, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, Copy, KeyRound, Search, X, Paperclip, Download, Eye, EyeOff, Lock, ShieldAlert } from 'lucide-react'
+import { Plus, Pencil, Trash2, Copy, KeyRound, Search, X, Paperclip, Download, Eye, EyeOff, Lock, ShieldAlert, Square, Columns2 } from 'lucide-react'
 import VaultLock, { CambiaMasterDialog } from './VaultLock'
 import { cifraTesto, decifraTesto, cifraFile, decifraFile, isCifrato, type VaultConfigDati } from '@/lib/vault-crypto'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 
 type Cliente = { id: number; ragioneSociale: string; committente: { id: number; ragioneSociale: string } }
 
@@ -181,9 +182,52 @@ function CampoCopiabile({ valore, cosa, segreto }: { valore: string | null; cosa
   )
 }
 
+const LS_COLONNE = 'pam_pm_colonne'
+
+/** Confronto alfabetico italiano, senza distinzione maiuscole/minuscole e accenti */
+const confronta = (a: string, b: string) => a.localeCompare(b, 'it', { sensitivity: 'base' })
+
 export default function PasswordManagerView({ clienti }: { clienti: Cliente[] }) {
   const [credenziali, setCredenziali] = useState<Credenziale[]>([])
+  const [filtroCommittente, setFiltroCommittente] = useState<string>('all')
   const [filtroCliente, setFiltroCliente] = useState<string>('all')
+  // Layout dei riquadri, uguale per tutti i gruppi (preferenza salvata nel browser)
+  const [colonne, setColonne] = useState<1 | 2>(2)
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(LS_COLONNE) === '1') setColonne(1)
+    } catch { /* ignore */ }
+  }, [])
+
+  function cambiaColonne(n: 1 | 2) {
+    setColonne(n)
+    try { localStorage.setItem(LS_COLONNE, String(n)) } catch { /* ignore */ }
+  }
+
+  // Committenti distinti (dai clienti), in ordine alfabetico
+  const committenti = useMemo(() => {
+    const map = new Map<number, string>()
+    clienti.forEach(c => map.set(c.committente.id, c.committente.ragioneSociale))
+    return [...map.entries()].map(([id, ragioneSociale]) => ({ id, ragioneSociale })).sort((a, b) => confronta(a.ragioneSociale, b.ragioneSociale))
+  }, [clienti])
+
+  // Clienti selezionabili: filtrati per committente
+  const clientiFiltrati = useMemo(
+    () => clienti
+      .filter(c => filtroCommittente === 'all' || c.committente.id === parseInt(filtroCommittente))
+      .sort((a, b) => confronta(a.ragioneSociale, b.ragioneSociale)),
+    [clienti, filtroCommittente]
+  )
+
+  function cambiaCommittente(v: string) {
+    setFiltroCommittente(v)
+    // Se il cliente scelto non appartiene al nuovo committente, azzera il filtro cliente
+    if (v !== 'all' && filtroCliente !== 'all') {
+      const cli = clienti.find(c => c.id === parseInt(filtroCliente))
+      if (cli && cli.committente.id !== parseInt(v)) setFiltroCliente('all')
+    }
+  }
   const [cerca, setCerca] = useState('')
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<Credenziale | null>(null)
@@ -321,15 +365,18 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
     [credenziali]
   )
 
-  // Filtro testuale su sezione, ambiente, note, descrizione e utente
+  // Filtro committente + filtro testuale su sezione, ambiente, note, descrizione e utente
   const filtrate = useMemo(() => {
+    const perCommittente = filtroCommittente === 'all'
+      ? credenziali
+      : credenziali.filter(c => c.cliente.committente.id === parseInt(filtroCommittente))
     const q = cerca.trim().toLowerCase()
-    if (!q) return credenziali
-    return credenziali.filter(c =>
+    if (!q) return perCommittente
+    return perCommittente.filter(c =>
       [c.sezione, c.ambiente, c.note, c.cliente.ragioneSociale, ...c.voci.flatMap(v => [v.descrizione, v.utente, v.fileNome])]
         .some(t => t?.toLowerCase().includes(q))
     )
-  }, [credenziali, cerca])
+  }, [credenziali, cerca, filtroCommittente])
 
   // Raggruppa per cliente
   const perCliente = useMemo(() => {
@@ -338,12 +385,18 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
       if (!map.has(c.clienteId)) map.set(c.clienteId, { cliente: c.cliente, items: [] })
       map.get(c.clienteId)!.items.push(c)
     }
-    return [...map.values()]
+    // Gruppi in ordine alfabetico per cliente, poi committente
+    return [...map.values()].sort((a, b) =>
+      confronta(a.cliente.ragioneSociale, b.cliente.ragioneSociale) ||
+      confronta(a.cliente.committente.ragioneSociale, b.cliente.committente.ragioneSociale)
+    )
   }, [filtrate])
 
   function openNew() {
     reset({
-      clienteId: filtroCliente !== 'all' ? parseInt(filtroCliente) : undefined,
+      clienteId: filtroCliente !== 'all'
+        ? parseInt(filtroCliente)
+        : clientiFiltrati.length === 1 ? clientiFiltrati[0].id : undefined,
       sezione: '',
       ambiente: '',
       note: '',
@@ -489,7 +542,7 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
   }
 
   const ordina = (items: Credenziale[]) =>
-    [...items].sort((a, b) => a.sezione.localeCompare(b.sezione) || (a.ambiente ?? '').localeCompare(b.ambiente ?? ''))
+    [...items].sort((a, b) => confronta(a.sezione, b.sezione) || confronta(a.ambiente ?? '', b.ambiente ?? ''))
 
   if (vaultCfg === undefined) return <div className="text-center py-12 text-muted-foreground text-sm">Caricamento…</div>
   if (!key)
@@ -525,16 +578,25 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
 
       {/* Filtri */}
       <div className="flex flex-wrap items-center gap-2">
+        <Select value={filtroCommittente} onValueChange={cambiaCommittente}>
+          <SelectTrigger className="w-full sm:w-56">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Tutti i committenti</SelectItem>
+            {committenti.map(c => (
+              <SelectItem key={c.id} value={String(c.id)}>{c.ragioneSociale}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Select value={filtroCliente} onValueChange={setFiltroCliente}>
-          <SelectTrigger className="w-full sm:w-72">
+          <SelectTrigger className="w-full sm:w-56">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">Tutti i clienti</SelectItem>
-            {clienti.map(c => (
-              <SelectItem key={c.id} value={String(c.id)}>
-                {c.committente.ragioneSociale} › {c.ragioneSociale}
-              </SelectItem>
+            {clientiFiltrati.map(c => (
+              <SelectItem key={c.id} value={String(c.id)}>{c.ragioneSociale}</SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -543,6 +605,24 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
           <Input className="pl-8" placeholder="Cerca sezione, ambiente, utente…" value={cerca} onChange={e => setCerca(e.target.value)} />
         </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
+          <div className="hidden md:flex rounded-md border p-0.5" role="group" aria-label="Colonne">
+            <button
+              type="button"
+              title="Una colonna"
+              onClick={() => cambiaColonne(1)}
+              className={cn('p-1 rounded', colonne === 1 ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
+            >
+              <Square className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              title="Due colonne"
+              onClick={() => cambiaColonne(2)}
+              className={cn('p-1 rounded', colonne === 2 ? 'bg-accent text-foreground' : 'text-muted-foreground hover:text-foreground')}
+            >
+              <Columns2 className="h-4 w-4" />
+            </button>
+          </div>
           {vaultCfg && <CambiaMasterDialog config={vaultCfg} onCambiata={setVaultCfg} />}
           <Button size="sm" variant="outline" onClick={blocca} title="Blocca la cassaforte">
             <Lock className="h-4 w-4 mr-1.5" />
@@ -565,7 +645,7 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
               <span className="font-semibold">{cliente.ragioneSociale}</span>
               <span className="text-muted-foreground"> · {cliente.committente.ragioneSociale}</span>
             </div>
-            <div className="grid gap-3 lg:grid-cols-2">
+            <div className={cn('grid gap-3 grid-cols-1', colonne === 2 && 'md:grid-cols-2')}>
               {ordina(items).map(c => (
                 <div key={c.id} className="border rounded-lg overflow-hidden">
                   <div className="flex items-center gap-2 px-3 py-2 bg-muted/50">
