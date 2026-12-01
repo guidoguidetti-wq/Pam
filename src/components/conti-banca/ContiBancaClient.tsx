@@ -58,7 +58,7 @@ export function ContiBancaClient() {
   const [editNome, setEditNome] = useState('')
 
   // Inline categoria ente edit (cella Cat. Ente)
-  const [editCatEnteId, setEditCatEnteId] = useState<number | null>(null)
+  const [editCatMovId, setEditCatMovId] = useState<number | null>(null)
   const [editCatValue, setEditCatValue] = useState('')
   const [savingCat, setSavingCat] = useState(false)
   // true = l'editing corrente è già stato chiuso (salvato o annullato): ignora il blur successivo
@@ -140,15 +140,15 @@ export function ContiBancaClient() {
     }
   }
 
-  function startEditCategoria(ente: { id: number; categoria: string | null }) {
+  function startEditCategoria(movId: number, ente: { id: number; categoria: string | null }) {
     catEditClosed.current = false
-    setEditCatEnteId(ente.id)
+    setEditCatMovId(movId)
     setEditCatValue(ente.categoria ?? '')
   }
 
   function cancelCategoria() {
     catEditClosed.current = true
-    setEditCatEnteId(null)
+    setEditCatMovId(null)
   }
 
   async function saveCategoria(ente: { id: number; nome: string; categoria: string | null }) {
@@ -159,7 +159,7 @@ export function ContiBancaClient() {
     const categoria = digitata
       ? (categorieSuggerite.find(c => c.toLowerCase() === digitata.toLowerCase()) ?? digitata)
       : null
-    if (categoria === (ente.categoria ?? null)) { setEditCatEnteId(null); return }
+    if (categoria === (ente.categoria ?? null)) { setEditCatMovId(null); return }
 
     setSavingCat(true)
     try {
@@ -175,7 +175,7 @@ export function ContiBancaClient() {
         m.ente?.id === ente.id ? { ...m, ente: { ...m.ente, categoria } } : m
       ))
       if (nuova) setCategorieTabella(prev => [...prev, categoria!])
-      setEditCatEnteId(null)
+      setEditCatMovId(null)
       toast.success(nuova ? `Categoria "${categoria}" creata e assegnata` : 'Categoria ente aggiornata')
     } catch {
       toast.error('Errore aggiornamento categoria')
@@ -350,7 +350,7 @@ export function ContiBancaClient() {
                   )}
                 </td>
                 <td className="px-3 py-1.5 min-w-[130px]">
-                  {m.ente && editCatEnteId === m.ente.id ? (
+                  {m.ente && editCatMovId === m.id ? (
                     <Input
                       autoFocus
                       value={editCatValue}
@@ -370,7 +370,7 @@ export function ContiBancaClient() {
                       type="button"
                       title="Clicca per modificare la categoria ente"
                       className="flex items-center gap-1 group rounded px-1 -mx-1 hover:bg-muted/60"
-                      onClick={() => startEditCategoria(m.ente!)}
+                      onClick={() => startEditCategoria(m.id, m.ente!)}
                     >
                       {m.ente.categoria
                         ? <Badge variant="outline" className="text-[10px] cursor-pointer">{m.ente.categoria}</Badge>
