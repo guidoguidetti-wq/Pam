@@ -58,6 +58,20 @@ export function normalizeEnte(nome: string): string {
   return nome.toUpperCase().replace(/\s+/g, ' ').trim()
 }
 
+/**
+ * Movimenti la cui descrizione contiene dati variabili (n. avviso, beneficiario, sportello ATM, titolo…)
+ * ma che vanno raggruppati in un unico ente. Gli spazi sono tolleranti (\s+) perché gli estratti
+ * conto contengono spaziature multiple.
+ */
+export const ENTI_RAGGRUPPATI: { re: RegExp; nome: string }[] = [
+  { re: /^COMM\.\s*BON\.\s*ISTANTANEO\b/i, nome: 'COMM. BON. ISTANTANEO' },
+  { re: /^COMMISSIONE\s+PAGAMENTO\s+PAGOPA\b/i, nome: 'COMMISSIONE PAGAMENTO PAGOPA' },
+  { re: /^DISPOSIZIONE\s+BONIFICO\s+ISTANTANEO\b/i, nome: 'DISPOSIZIONE BONIFICO ISTANTANEO' },
+  { re: /^PAGAMENTO\s+M\.\s*AV\./i, nome: 'PAGAMENTO M.AV.' },
+  { re: /^PRELIEVO\s+CARDLESS\s+DA\s+ATM\b/i, nome: 'PRELIEVO CARDLESS DA ATM Prelievo Cardless' },
+  { re: /^TITOLI\s+CEDOLE\s+DEP\.\s*TIT\./i, nome: 'TITOLI CEDOLE DEP.TIT.' },
+]
+
 // Regole deterministiche applicate PRIMA dell'AI — restituisce il nome ente o null se l'AI deve gestirlo
 export function preProcessDescription(desc: string): string | null {
   // Raggruppamenti fissi (un unico ente per tutte le occorrenze)
@@ -70,6 +84,7 @@ export function preProcessDescription(desc: string): string | null {
   if (/^COMPETENZE\s+SPESE\s+ED\s+ONERI/i.test(desc)) return 'Competenze Spese ed Oneri'
   if (/^COMMISSIONE\s+TELEPASS/i.test(desc)) return 'Telepass'
   if (/^PEDAGGIO\s+AUTOSTRADE/i.test(desc)) return 'Telepass'
+  for (const { re, nome } of ENTI_RAGGRUPPATI) if (re.test(desc)) return nome
 
   // "DISPOSIZIONE a favore di NOME EUR importo..." — ferma a EUR (bug fix: prima si fermava a $)
   const dispMatch = desc.match(/^DISPOSIZIONE\s+a\s+favore\s+di\s+(.+?)\s+EUR\b/i)
