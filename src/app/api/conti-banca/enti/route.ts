@@ -38,9 +38,27 @@ export async function PUT(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: 'Dati non validi' }, { status: 422 })
 
   try {
-    const ente = await prisma.ente.update({
-      where: { id },
-      data: { nome: parsed.data.nome, nomeNorm: parsed.data.nome.toUpperCase().trim(), categoria: parsed.data.categoria ?? null, note: parsed.data.note ?? null },
+    const categoria = parsed.data.categoria === undefined
+      ? undefined
+      : (parsed.data.categoria?.trim() || null)
+
+    const ente = await prisma.$transaction(async (tx) => {
+      // Se la categoria non è ancora in tabella enticategorie, aggiungila
+      if (categoria) {
+        const esistente = await tx.enteCategoria.findFirst({
+          where: { categoria: { equals: categoria, mode: 'insensitive' } },
+        })
+        if (!esistente) await tx.enteCategoria.create({ data: { categoria } })
+      }
+      return tx.ente.update({
+        where: { id },
+        data: {
+          nome: parsed.data.nome,
+          nomeNorm: parsed.data.nome.toUpperCase().trim(),
+          ...(categoria !== undefined ? { categoria } : {}),
+          ...(parsed.data.note !== undefined ? { note: parsed.data.note } : {}),
+        },
+      })
     })
     return NextResponse.json(ente)
   } catch (err) {

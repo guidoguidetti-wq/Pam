@@ -95,6 +95,22 @@ function parseMovimenti(ws: XLSX.WorkSheet): Movimento[] {
     .filter(m => m.entrate > 0)
 }
 
+// ─── Merge (import incrementale) ──────────────────────────────────────────────
+
+const keyFattura   = (f: Fattura)   => `${f.numero.toLowerCase()}|${f.data}`
+const keyMovimento = (m: Movimento) => `${m.dataOperazione}|${m.descrizione.toLowerCase()}|${m.entrate.toFixed(2)}`
+
+/**
+ * Aggiunge alle righe esistenti solo quelle nuove (non già presenti),
+ * come avviene per l'import dei conti banca. Le righe già presenti restano invariate.
+ * Righe identiche all'interno dello stesso file vengono mantenute.
+ */
+function mergeRows<T>(existing: T[], incoming: T[], key: (r: T) => string): { rows: T[]; added: number; skipped: number } {
+  const present = new Set(existing.map(key))
+  const nuove = incoming.filter(r => !present.has(key(r)))
+  return { rows: [...existing, ...nuove], added: nuove.length, skipped: incoming.length - nuove.length }
+}
+
 // ─── Reconciliation ───────────────────────────────────────────────────────────
 
 function matchInDescription(desc: string, numero: string): boolean {
@@ -308,10 +324,12 @@ export function FatturePagamentiClient() {
       const wb  = XLSX.read(buf, { type: 'array' })
       const rows = parseFatture(wb.Sheets[wb.SheetNames[0]])
       if (!rows.length) throw new Error('Nessuna fattura trovata. Verifica intestazioni colonne.')
-      setParsedFatture({ rows, info: { data: rows, filename: f.name, count: rows.length } })
+      const { rows: merged, added, skipped } = mergeRows(parsedFatture?.rows ?? [], rows, keyFattura)
+      setParsedFatture({ rows: merged, info: { data: merged, filename: f.name, count: merged.length } })
+      toast.success(`Fatture: ${added} nuove importate, ${skipped} già presenti`)
     } catch (e) {
+      // In caso di errore mantiene le fatture già caricate
       setParseError(prev => ({ ...prev, fat: e instanceof Error ? e.message : 'Errore lettura file' }))
-      setParsedFatture(null)
     }
   }
 
@@ -324,10 +342,12 @@ export function FatturePagamentiClient() {
       const wb  = XLSX.read(buf, { type: 'array' })
       const rows = parseMovimenti(wb.Sheets[wb.SheetNames[0]])
       if (!rows.length) throw new Error('Nessun movimento trovato. Verifica intestazioni colonne.')
-      setParsedMovimenti({ rows, info: { data: rows, filename: f.name, count: rows.length } })
+      const { rows: merged, added, skipped } = mergeRows(parsedMovimenti?.rows ?? [], rows, keyMovimento)
+      setParsedMovimenti({ rows: merged, info: { data: merged, filename: f.name, count: merged.length } })
+      toast.success(`Movimenti: ${added} nuovi importati, ${skipped} già presenti`)
     } catch (e) {
+      // In caso di errore mantiene i movimenti già caricati
       setParseError(prev => ({ ...prev, pag: e instanceof Error ? e.message : 'Errore lettura file' }))
-      setParsedMovimenti(null)
     }
   }
 
@@ -342,8 +362,9 @@ export function FatturePagamentiClient() {
       const rows: Movimento[] = await res.json()
       if (!rows.length) throw new Error('Nessun movimento (entrata) trovato in Conti Banca.')
       const now = new Date().toLocaleString('it-IT')
-      setParsedMovimenti({ rows, info: { data: rows, filename: `Conti Banca — sincronizzato ${now}`, count: rows.length } })
-      toast.success(`Sincronizzati ${rows.length} movimenti da Conti Banca`)
+      const { rows: merged, added, skipped } = mergeRows(parsedMovimenti?.rows ?? [], rows, keyMovimento)
+      setParsedMovimenti({ rows: merged, info: { data: merged, filename: `Conti Banca — sincronizzato ${now}`, count: merged.length } })
+      toast.success(`Conti Banca: ${added} nuovi movimenti, ${skipped} già presenti`)
     } catch (e) {
       setParseError(prev => ({ ...prev, pag: e instanceof Error ? e.message : 'Errore sincronizzazione' }))
     } finally {
@@ -407,6 +428,7 @@ export function FatturePagamentiClient() {
       <p className="text-sm text-muted-foreground">
         Carica le fatture emesse e i movimenti bancari per verificare quali fatture sono state pagate.
         I dati vengono memorizzati localmente: al prossimo accesso puoi riconciliare direttamente senza ricaricare i file.
+        Ogni nuovo import aggiunge solo le righe non ancora presenti (usa &quot;Svuota&quot; per ripartire da zero).
       </p>
 
       {/* Upload zones */}

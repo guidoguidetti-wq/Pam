@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -56,9 +56,18 @@ export function ContiBancaClient() {
   // Inline ente edit
   const [editEnteId, setEditEnteId] = useState<number | null>(null)
   const [editNome, setEditNome] = useState('')
-  const [editCategoriaEnte, setEditCategoriaEnte] = useState('')
+
+  // Inline categoria ente edit (cella Cat. Ente)
+  const [editCatEnteId, setEditCatEnteId] = useState<number | null>(null)
+  const [editCatValue, setEditCatValue] = useState('')
+  const [savingCat, setSavingCat] = useState(false)
+  // true = l'editing corrente è già stato chiuso (salvato o annullato): ignora il blur successivo
+  const catEditClosed = useRef(false)
+  const [categorieTabella, setCategorieTabella] = useState<string[]>([])
 
   const categorieEnti = Array.from(new Set(enti.map(e => e.categoria).filter(Boolean) as string[])).sort()
+  const categorieSuggerite = Array.from(new Set([...categorieTabella, ...categorieEnti]))
+    .sort((x, y) => x.localeCompare(y, 'it'))
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -84,6 +93,9 @@ export function ContiBancaClient() {
   useEffect(() => {
     fetch('/api/conti-banca/enti').then(r => r.json()).then(setEnti).catch(() => null)
     fetch('/api/conti-banca/conti').then(r => r.json()).then(setConti).catch(() => null)
+    fetch('/api/conti-banca/enti-categorie').then(r => r.json())
+      .then((rows: { categoria: string }[]) => setCategorieTabella(rows.map(r => r.categoria)))
+      .catch(() => null)
   }, [])
 
   // Restore last used date range (localStorage)
@@ -111,21 +123,65 @@ export function ContiBancaClient() {
 
   async function saveEnte(id: number) {
     try {
-      const categoria = editCategoriaEnte.trim() || null
       const res = await fetch(`/api/conti-banca/enti?id=${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nome: editNome, categoria }),
+        body: JSON.stringify({ nome: editNome }),
       })
       if (!res.ok) throw new Error()
-      setEnti(prev => prev.map(e => e.id === id ? { ...e, nome: editNome, categoria } : e))
+      setEnti(prev => prev.map(e => e.id === id ? { ...e, nome: editNome } : e))
       setMovimenti(prev => prev.map(m =>
-        m.ente?.id === id ? { ...m, ente: { ...m.ente, nome: editNome, categoria } } : m
+        m.ente?.id === id ? { ...m, ente: { ...m.ente, nome: editNome } } : m
       ))
       setEditEnteId(null)
       toast.success('Ente aggiornato')
     } catch {
       toast.error('Errore aggiornamento ente')
+    }
+  }
+
+  function startEditCategoria(ente: { id: number; categoria: string | null }) {
+    catEditClosed.current = false
+    setEditCatEnteId(ente.id)
+    setEditCatValue(ente.categoria ?? '')
+  }
+
+  function cancelCategoria() {
+    catEditClosed.current = true
+    setEditCatEnteId(null)
+  }
+
+  async function saveCategoria(ente: { id: number; nome: string; categoria: string | null }) {
+    if (catEditClosed.current) return
+    catEditClosed.current = true
+    const digitata = editCatValue.trim()
+    // Riusa la grafia di una categoria già esistente (confronto case-insensitive)
+    const categoria = digitata
+      ? (categorieSuggerite.find(c => c.toLowerCase() === digitata.toLowerCase()) ?? digitata)
+      : null
+    if (categoria === (ente.categoria ?? null)) { setEditCatEnteId(null); return }
+
+    setSavingCat(true)
+    try {
+      const res = await fetch(`/api/conti-banca/enti?id=${ente.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome: ente.nome, categoria }),
+      })
+      if (!res.ok) throw new Error()
+      const nuova = !!categoria && !categorieSuggerite.includes(categoria)
+      setEnti(prev => prev.map(e => e.id === ente.id ? { ...e, categoria } : e))
+      setMovimenti(prev => prev.map(m =>
+        m.ente?.id === ente.id ? { ...m, ente: { ...m.ente, categoria } } : m
+      ))
+      if (nuova) setCategorieTabella(prev => [...prev, categoria!])
+      setEditCatEnteId(null)
+      toast.success(nuova ? `Categoria "${categoria}" creata e assegnata` : 'Categoria ente aggiornata')
+    } catch {
+      toast.error('Errore aggiornamento categoria')
+      catEditClosed.current = false
+    } finally {
+      setSavingCat(false)
     }
   }
 
@@ -248,7 +304,7 @@ export function ContiBancaClient() {
       </div>
 
       <datalist id="categorie-ente-datalist">
-        {categorieEnti.map(c => <option key={c} value={c} />)}
+        {categorieSuggerite.map(c => <option key={c} value={c} />)}
       </datalist>
 
       {/* Tabella */}
@@ -285,7 +341,7 @@ export function ContiBancaClient() {
                       {m.ente && (
                         <button
                           className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-foreground"
-                          onClick={() => { setEditEnteId(m.ente!.id); setEditNome(m.ente!.nome); setEditCategoriaEnte(m.ente!.categoria ?? '') }}
+                          onClick={() => { setEditEnteId(m.ente!.id); setEditNome(m.ente!.nome) }}
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
@@ -294,19 +350,35 @@ export function ContiBancaClient() {
                   )}
                 </td>
                 <td className="px-3 py-1.5 min-w-[130px]">
-                  {editEnteId === m.ente?.id ? (
+                  {m.ente && editCatEnteId === m.ente.id ? (
                     <Input
-                      value={editCategoriaEnte}
-                      onChange={e => setEditCategoriaEnte(e.target.value)}
+                      autoFocus
+                      value={editCatValue}
+                      onChange={e => setEditCatValue(e.target.value)}
                       placeholder="Categoria…"
-                      className="h-6 text-xs w-28"
+                      className="h-6 text-xs w-36"
                       list="categorie-ente-datalist"
-                      onKeyDown={e => { if (e.key === 'Enter') saveEnte(editEnteId!) }}
+                      disabled={savingCat}
+                      onBlur={() => saveCategoria(m.ente!)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') { e.preventDefault(); saveCategoria(m.ente!) }
+                        if (e.key === 'Escape') { e.preventDefault(); cancelCategoria() }
+                      }}
                     />
+                  ) : m.ente ? (
+                    <button
+                      type="button"
+                      title="Clicca per modificare la categoria ente"
+                      className="flex items-center gap-1 group rounded px-1 -mx-1 hover:bg-muted/60"
+                      onClick={() => startEditCategoria(m.ente!)}
+                    >
+                      {m.ente.categoria
+                        ? <Badge variant="outline" className="text-[10px] cursor-pointer">{m.ente.categoria}</Badge>
+                        : <span className="text-xs text-muted-foreground">—</span>}
+                      <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground" />
+                    </button>
                   ) : (
-                    m.ente?.categoria
-                      ? <Badge variant="outline" className="text-[10px]">{m.ente.categoria}</Badge>
-                      : <span className="text-xs text-muted-foreground">—</span>
+                    <span className="text-xs text-muted-foreground">—</span>
                   )}
                 </td>
                 <td className="px-3 py-1.5 max-w-xs">
