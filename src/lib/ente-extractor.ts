@@ -66,7 +66,6 @@ export function normalizeEnte(nome: string): string {
 export const ENTI_RAGGRUPPATI: { re: RegExp; nome: string }[] = [
   { re: /^COMM\.\s*BON\.\s*ISTANTANEO\b/i, nome: 'COMM. BON. ISTANTANEO' },
   { re: /^COMMISSIONE\s+PAGAMENTO\s+PAGOPA\b/i, nome: 'COMMISSIONE PAGAMENTO PAGOPA' },
-  { re: /^DISPOSIZIONE\s+BONIFICO\s+ISTANTANEO\b/i, nome: 'DISPOSIZIONE BONIFICO ISTANTANEO' },
   { re: /^PAGAMENTO\s+M\.\s*AV\./i, nome: 'PAGAMENTO M.AV.' },
   { re: /^PRELIEVO\s+CARDLESS\s+DA\s+ATM\b/i, nome: 'PRELIEVO CARDLESS DA ATM Prelievo Cardless' },
   { re: /^TITOLI\s+CEDOLE\s+DEP\.\s*TIT\./i, nome: 'TITOLI CEDOLE DEP.TIT.' },
@@ -86,8 +85,8 @@ export function preProcessDescription(desc: string): string | null {
   if (/^PEDAGGIO\s+AUTOSTRADE/i.test(desc)) return 'Telepass'
   for (const { re, nome } of ENTI_RAGGRUPPATI) if (re.test(desc)) return nome
 
-  // "DISPOSIZIONE a favore di NOME EUR importo..." — ferma a EUR (bug fix: prima si fermava a $)
-  const dispMatch = desc.match(/^DISPOSIZIONE\s+a\s+favore\s+di\s+(.+?)\s+EUR\b/i)
+  // "DISPOSIZIONE [BONIFICO ISTANTANEO] a favore di NOME EUR importo..." — ente = beneficiario, ferma a EUR
+  const dispMatch = desc.match(/^DISPOSIZIONE\s+(?:BONIFICO\s+ISTANTANEO\s+)?a\s+favore\s+di\s+(.+?)\s+EUR\b/i)
   if (dispMatch) return dispMatch[1].trim()
 
   // "BONIFICO ISTANTANEO o/c: NOME  ABI-CAB:..."
