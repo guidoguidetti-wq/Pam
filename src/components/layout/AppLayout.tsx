@@ -1,13 +1,21 @@
 'use client'
 
 import Link from 'next/link'
+import { useState, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { CalendarDays, Building2, Users, Tag, FolderOpen, FileText, LogOut, ListChecks, LayoutDashboard, Receipt, CheckSquare, Landmark, KeyRound } from 'lucide-react'
+import { CalendarDays, Building2, Users, Tag, FolderOpen, FileText, LogOut, ListChecks, LayoutDashboard, Receipt, CheckSquare, Landmark, KeyRound, ChevronDown, ArrowLeftRight, BarChart3, Tags } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import SidebarBackup from '@/components/layout/SidebarBackup'
 
-const nav = [
+type NavItem = {
+  href: string
+  label: string
+  icon: React.ElementType
+  children?: { href: string; label: string; icon: React.ElementType }[]
+}
+
+const nav: NavItem[] = [
   { href: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { href: '/calendario', label: 'Calendario', icon: CalendarDays },
   { href: '/attivita', label: 'Attività', icon: ListChecks },
@@ -18,12 +26,33 @@ const nav = [
   { href: '/report', label: 'Report', icon: FileText },
   { href: '/fatture-pagamenti', label: 'Fatture e Pagamenti', icon: Receipt },
   { href: '/todo', label: 'Task & Memo', icon: CheckSquare },
-  { href: '/conti-banca', label: 'Conti Banca', icon: Landmark },
+  {
+    href: '/conti-banca', label: 'Conti Banca', icon: Landmark,
+    children: [
+      { href: '/conti-banca', label: 'Movimenti', icon: ArrowLeftRight },
+      { href: '/conti-banca/reports', label: 'Reports', icon: BarChart3 },
+      { href: '/conti-banca/enti', label: 'Enti', icon: Building2 },
+      { href: '/conti-banca/categorie', label: 'Categorie', icon: Tags },
+    ],
+  },
   { href: '/password-manager', label: 'Password Manager', icon: KeyRound },
 ]
 
+/** Voce di sottomenu attiva: corrispondenza esatta, o prefisso per le voci diverse dalla radice del gruppo */
+function isChildActive(pathname: string, parentHref: string, href: string) {
+  if (href === parentHref) return pathname === href
+  return pathname === href || pathname.startsWith(href + '/')
+}
+
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
+  const [aperti, setAperti] = useState<Record<string, boolean>>({})
+
+  // Apre automaticamente il sottomenu della sezione corrente
+  useEffect(() => {
+    const corrente = nav.find(n => n.children && pathname.startsWith(n.href))
+    if (corrente) setAperti(prev => ({ ...prev, [corrente.href]: true }))
+  }, [pathname])
 
   return (
     <div className="flex h-screen bg-background">
@@ -35,7 +64,43 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
-          {nav.map(({ href, label, icon: Icon }) => (
+          {nav.map(({ href, label, icon: Icon, children: sub }) => sub ? (
+            <div key={href}>
+              <button
+                type="button"
+                onClick={() => setAperti(prev => ({ ...prev, [href]: !prev[href] }))}
+                className={cn(
+                  'flex w-full items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors',
+                  pathname.startsWith(href)
+                    ? 'text-foreground'
+                    : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="flex-1 text-left">{label}</span>
+                <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', aperti[href] && 'rotate-180')} />
+              </button>
+              {aperti[href] && (
+                <div className="ml-4 mt-0.5 space-y-0.5 border-l pl-2">
+                  {sub.map(({ href: subHref, label: subLabel, icon: SubIcon }) => (
+                    <Link
+                      key={subHref}
+                      href={subHref}
+                      className={cn(
+                        'flex items-center gap-2 px-2.5 py-1.5 rounded-md text-sm transition-colors',
+                        isChildActive(pathname, href, subHref)
+                          ? 'bg-primary text-primary-foreground font-medium'
+                          : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                      )}
+                    >
+                      <SubIcon className="h-3.5 w-3.5 shrink-0" />
+                      {subLabel}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
             <Link
               key={href}
               href={href}

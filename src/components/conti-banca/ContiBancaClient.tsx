@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
-import { Upload, FileText, Pencil, Check, X, Building2, Tag, BarChart3, CreditCard, Trash2 } from 'lucide-react'
+import { Upload, Pencil, Check, X, Building2, Tag, BarChart3, CreditCard, Trash2 } from 'lucide-react'
 import Link from 'next/link'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -185,13 +185,6 @@ export function ContiBancaClient() {
     }
   }
 
-  function reportUrl(ord: string) {
-    const p = new URLSearchParams({ da, a, ordinamento: ord })
-    if (contoId !== 'all') p.set('contoId', contoId)
-    if (enteId !== 'all') p.set('enteId', enteId)
-    return `/api/conti-banca/report?${p}`
-  }
-
   async function resetImport() {
     if (!confirm('Eliminare TUTTI i movimenti bancari e gli enti associati? Operazione irreversibile.')) return
     try {
@@ -256,23 +249,14 @@ export function ContiBancaClient() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          <a href={reportUrl('data')} target="_blank" rel="noopener noreferrer">
-            <Button size="sm" variant="outline"><FileText className="h-4 w-4 mr-1" />PDF per Data</Button>
-          </a>
-          <a href={reportUrl('ente')} target="_blank" rel="noopener noreferrer">
-            <Button size="sm" variant="outline"><FileText className="h-4 w-4 mr-1" />PDF per Ente</Button>
-          </a>
-          <a href={reportUrl('categoria')} target="_blank" rel="noopener noreferrer">
-            <Button size="sm" variant="outline"><FileText className="h-4 w-4 mr-1" />PDF per Categoria</Button>
-          </a>
+          <Link href="/conti-banca/reports">
+            <Button size="sm" variant="outline"><BarChart3 className="h-4 w-4 mr-1" />Reports</Button>
+          </Link>
           <Link href="/conti-banca/enti">
             <Button size="sm" variant="outline"><Building2 className="h-4 w-4 mr-1" />Gestione Enti</Button>
           </Link>
           <Link href="/conti-banca/categorie">
             <Button size="sm" variant="outline"><Tag className="h-4 w-4 mr-1" />Gestione Categorie</Button>
-          </Link>
-          <Link href={`/conti-banca/report-uscite?${new URLSearchParams({ da, a, ...(contoId !== 'all' ? { contoId } : {}) })}`}>
-            <Button size="sm" variant="outline"><BarChart3 className="h-4 w-4 mr-1" />Grafico Uscite</Button>
           </Link>
           <Link href="/conti-banca/import">
             <Button size="sm"><Upload className="h-4 w-4 mr-1" />Importa Excel</Button>

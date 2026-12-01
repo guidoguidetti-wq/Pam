@@ -18,6 +18,7 @@ export async function GET(_req: NextRequest) {
 
 const createSchema = z.object({
   categoria: z.string().trim().min(1).max(100),
+  gruppo: z.string().trim().max(100).optional().nullable(),
   inestratto: z.boolean().optional(),
   ingrafico: z.boolean().optional(),
 })
@@ -34,6 +35,7 @@ export async function POST(req: NextRequest) {
     const categoria = await prisma.enteCategoria.create({
       data: {
         categoria: parsed.data.categoria,
+        gruppo: parsed.data.gruppo || null,
         inestratto: parsed.data.inestratto ?? true,
         ingrafico: parsed.data.ingrafico ?? true,
       },
@@ -50,6 +52,7 @@ export async function POST(req: NextRequest) {
 
 const updateSchema = z.object({
   categoria: z.string().trim().min(1).max(100).optional(),
+  gruppo: z.string().trim().max(100).optional().nullable(),
   inestratto: z.boolean().optional(),
   ingrafico: z.boolean().optional(),
 })
@@ -67,7 +70,11 @@ export async function PUT(req: NextRequest) {
   if (!parsed.success) return NextResponse.json({ error: 'Dati non validi', details: parsed.error.issues }, { status: 422 })
 
   try {
-    const categoria = await prisma.enteCategoria.update({ where: { id }, data: parsed.data })
+    const data = {
+      ...parsed.data,
+      ...(parsed.data.gruppo !== undefined ? { gruppo: parsed.data.gruppo || null } : {}),
+    }
+    const categoria = await prisma.enteCategoria.update({ where: { id }, data })
     return NextResponse.json(categoria)
   } catch (err: unknown) {
     if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {

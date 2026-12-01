@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 type EnteCategoria = {
   id: number
   categoria: string
+  gruppo: string | null
   inestratto: boolean
   ingrafico: boolean
 }
@@ -21,6 +22,10 @@ export function CategorieClient() {
   const [editId, setEditId] = useState<number | null>(null)
   const [editNome, setEditNome] = useState('')
   const [nuova, setNuova] = useState('')
+  const [nuovoGruppo, setNuovoGruppo] = useState('')
+  const [editGruppoId, setEditGruppoId] = useState<number | null>(null)
+  const [editGruppo, setEditGruppo] = useState('')
+  const gruppoEditClosed = useRef(false)
 
   function load() {
     setLoading(true)
@@ -32,7 +37,52 @@ export function CategorieClient() {
 
   useEffect(() => { load() }, [])
 
-  const filtered = categorie.filter(c => c.categoria.toLowerCase().includes(search.toLowerCase()))
+  const filtered = categorie.filter(c => {
+    const q = search.toLowerCase()
+    return c.categoria.toLowerCase().includes(q) || (c.gruppo ?? '').toLowerCase().includes(q)
+  })
+
+  const gruppi = Array.from(new Set(categorie.map(c => c.gruppo).filter(Boolean) as string[]))
+    .sort((x, y) => x.localeCompare(y, 'it'))
+
+  /** Riusa la grafia di un gruppo già esistente (confronto case-insensitive) */
+  function normalizzaGruppo(valore: string): string | null {
+    const v = valore.trim()
+    if (!v) return null
+    return gruppi.find(g => g.toLowerCase() === v.toLowerCase()) ?? v
+  }
+
+  function startEditGruppo(c: EnteCategoria) {
+    gruppoEditClosed.current = false
+    setEditGruppoId(c.id)
+    setEditGruppo(c.gruppo ?? '')
+  }
+
+  function cancelEditGruppo() {
+    gruppoEditClosed.current = true
+    setEditGruppoId(null)
+  }
+
+  async function saveGruppo(c: EnteCategoria) {
+    if (gruppoEditClosed.current) return
+    gruppoEditClosed.current = true
+    const gruppo = normalizzaGruppo(editGruppo)
+    if (gruppo === (c.gruppo ?? null)) { setEditGruppoId(null); return }
+    try {
+      const res = await fetch(`/api/conti-banca/enti-categorie?id=${c.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gruppo }),
+      })
+      if (!res.ok) throw new Error()
+      setCategorie(prev => prev.map(x => x.id === c.id ? { ...x, gruppo } : x))
+      setEditGruppoId(null)
+      toast.success('Gruppo aggiornato')
+    } catch {
+      gruppoEditClosed.current = false
+      toast.error('Errore aggiornamento gruppo')
+    }
+  }
 
   function startEdit(c: EnteCategoria) {
     setEditId(c.id)
@@ -85,7 +135,7 @@ export function CategorieClient() {
       const res = await fetch('/api/conti-banca/enti-categorie', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoria }),
+        body: JSON.stringify({ categoria, gruppo: normalizzaGruppo(nuovoGruppo) }),
       })
       if (!res.ok) {
         const data = await res.json().catch(() => null)
@@ -95,6 +145,7 @@ export function CategorieClient() {
       const created = await res.json()
       setCategorie(prev => [...prev, created].sort((a, b) => a.categoria.localeCompare(b.categoria)))
       setNuova('')
+      setNuovoGruppo('')
       toast.success('Categoria creata')
     } catch {
       toast.error('Errore creazione')
@@ -119,7 +170,7 @@ export function CategorieClient() {
         <div className="relative max-w-sm">
           <Search className="absolute left-2.5 top-2 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="Cerca categoria…"
+            placeholder="Cerca categoria o gruppo…"
             value={search}
             onChange={e => setSearch(e.target.value)}
             className="pl-8 h-8 text-sm"
@@ -134,6 +185,14 @@ export function CategorieClient() {
             onKeyDown={e => { if (e.key === 'Enter') addCategoria() }}
             className="h-8 text-sm w-48"
           />
+          <Input
+            placeholder="Gruppo…"
+            value={nuovoGruppo}
+            onChange={e => setNuovoGruppo(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Enter') addCategoria() }}
+            list="gruppi-datalist"
+            className="h-8 text-sm w-40"
+          />
           <Button size="sm" onClick={addCategoria}>
             <Plus className="h-4 w-4 mr-1" />Aggiungi
           </Button>
@@ -142,11 +201,16 @@ export function CategorieClient() {
 
       <div className="text-xs text-muted-foreground">{filtered.length} categorie</div>
 
+      <datalist id="gruppi-datalist">
+        {gruppi.map(g => <option key={g} value={g} />)}
+      </datalist>
+
       <div className="rounded-lg border overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-xs uppercase tracking-wide">
             <tr>
               <th className="px-3 py-2 text-left">Categoria</th>
+              <th className="px-3 py-2 text-left">Gruppo</th>
               <th className="px-3 py-2 text-center">In estratto</th>
               <th className="px-3 py-2 text-center">In grafico</th>
               <th className="px-3 py-2 w-20"></th>
@@ -154,10 +218,10 @@ export function CategorieClient() {
           </thead>
           <tbody className="divide-y">
             {loading && (
-              <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Caricamento…</td></tr>
+              <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">Caricamento…</td></tr>
             )}
             {!loading && filtered.length === 0 && (
-              <tr><td colSpan={4} className="px-3 py-8 text-center text-muted-foreground">Nessuna categoria trovata</td></tr>
+              <tr><td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">Nessuna categoria trovata</td></tr>
             )}
             {filtered.map(c => {
               const isEditing = editId === c.id
@@ -174,6 +238,36 @@ export function CategorieClient() {
                       />
                     ) : (
                       <span className="font-medium">{c.categoria}</span>
+                    )}
+                  </td>
+
+                  <td className="px-3 py-2 min-w-[160px]">
+                    {editGruppoId === c.id ? (
+                      <Input
+                        autoFocus
+                        value={editGruppo}
+                        onChange={ev => setEditGruppo(ev.target.value)}
+                        placeholder="Gruppo…"
+                        list="gruppi-datalist"
+                        className="h-7 text-sm"
+                        onBlur={() => saveGruppo(c)}
+                        onKeyDown={ev => {
+                          if (ev.key === 'Enter') { ev.preventDefault(); saveGruppo(c) }
+                          if (ev.key === 'Escape') { ev.preventDefault(); cancelEditGruppo() }
+                        }}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        title="Clicca per modificare il gruppo"
+                        className="group flex items-center gap-1 rounded px-1 -mx-1 hover:bg-muted/60 text-left"
+                        onClick={() => startEditGruppo(c)}
+                      >
+                        {c.gruppo
+                          ? <span className="text-sm">{c.gruppo}</span>
+                          : <span className="text-xs text-muted-foreground">—</span>}
+                        <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground" />
+                      </button>
                     )}
                   </td>
 
