@@ -245,6 +245,7 @@ export function ContiBancaClient() {
             <SelectTrigger className="w-44 h-8 text-sm"><SelectValue placeholder="Cat. ente" /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Tutte le categorie</SelectItem>
+              <SelectItem value="__none__">Senza categoria</SelectItem>
               {categorieEnti.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
             </SelectContent>
           </Select>

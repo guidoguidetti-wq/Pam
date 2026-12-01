@@ -26,7 +26,12 @@ export async function GET(req: NextRequest) {
     if (contoId) where.contoId = parseInt(contoId)
     if (tipo === 'entrate') where.importo = { gt: 0 }
     if (tipo === 'uscite') where.importo = { lt: 0 }
-    if (categoriaEnte) where.ente = { categoria: categoriaEnte }
+    if (categoriaEnte === '__none__') {
+      // Movimenti senza categoria ente: ente non associato oppure ente senza categoria
+      where.OR = [{ enteId: null }, { ente: { categoria: null } }, { ente: { categoria: '' } }]
+    } else if (categoriaEnte) {
+      where.ente = { categoria: categoriaEnte }
+    }
 
     const movimenti = await prisma.movimentoBancario.findMany({
       where,
