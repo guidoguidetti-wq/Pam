@@ -463,3 +463,17 @@ model Reminder {
 
   @@map("reminder")
 }
+
+// ─── EMAIL REMINDER (setup a riga singola, id = 1) ─────────
+
+model ImpostazioniEmailReminder {
+  id            Int       @id @default(1)
+  attivo        Boolean   @default(false)
+  intervalloOre Int       @default(24) @map("intervallo_ore")
+  destinatari   String    @default("") @db.Text
+  ultimoInvio   DateTime? @map("ultimo_invio") @db.Timestamptz
+  ultimoEsito   String?   @map("ultimo_esito") @db.Text
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("impostazioni_email_reminder")
+}

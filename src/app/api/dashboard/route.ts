@@ -134,21 +134,20 @@ export async function GET(req: NextRequest) {
       priorita: { in: ['URGENTE', 'ALTA'] },
     },
     include: {
-      committente: { select: { ragioneSociale: true } },
-      cliente: { select: { ragioneSociale: true } },
+      committente: { select: { id: true, ragioneSociale: true } },
+      cliente: { select: { id: true, ragioneSociale: true } },
     },
     orderBy: [{ priorita: 'asc' }, { scadenza: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }],
     take: 10,
   })
 
+  // Task completo (stesso formato di /api/todo) per poterlo aprire in modifica dalla dashboard
   const todoData = todoUrgenti.map((t) => ({
+    ...t,
     id: t.id.toString(),
-    titolo: t.titolo,
-    priorita: t.priorita,
-    stato: t.stato,
     scadenza: t.scadenza ? t.scadenza.toISOString().split('T')[0] : null,
-    committente: t.committente?.ragioneSociale ?? t.committenteLibero ?? null,
-    cliente: t.cliente?.ragioneSociale ?? t.clienteLibero ?? null,
+    createdAt: t.createdAt.toISOString(),
+    updatedAt: t.updatedAt.toISOString(),
   }))
 
   const todoCount = await prisma.todo.count({

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { CalendarDays, Building2, Users, Tag, FolderOpen, FileText, LogOut, ListChecks, LayoutDashboard, Receipt, CheckSquare, Landmark, KeyRound, ChevronDown, ArrowLeftRight, BarChart3, Tags } from 'lucide-react'
+import { CalendarDays, Building2, Users, Tag, FolderOpen, FileText, LogOut, ListChecks, LayoutDashboard, Receipt, CheckSquare, Landmark, KeyRound, ChevronDown, ArrowLeftRight, BarChart3, Tags, Settings } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import SidebarBackup from '@/components/layout/SidebarBackup'
 
@@ -36,6 +36,7 @@ const nav: NavItem[] = [
     ],
   },
   { href: '/password-manager', label: 'Password Manager', icon: KeyRound },
+  { href: '/impostazioni', label: 'Impostazioni', icon: Settings },
 ]
 
 /** Voce di sottomenu attiva: corrispondenza esatta, o prefisso per le voci diverse dalla radice del gruppo */

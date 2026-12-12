@@ -1,0 +1,22 @@
+# Chiama ogni ora l'endpoint cron di PAM: l'app decide se inviare
+# in base all'intervallo (ore) impostato in Impostazioni → Email promemoria.
+# Secrets richiesti nel repo: PAM_URL (es. https://pam.vercel.app) e CRON_SECRET.
+name: Email reminder PAM
+
+on:
+  schedule:
+    - cron: '7 * * * *'   # ogni ora al minuto 7 (UTC)
+  workflow_dispatch:
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Chiama endpoint cron
+        env:
+          PAM_URL: ${{ secrets.PAM_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -sS --fail-with-body --max-time 60 \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "$PAM_URL/api/cron/email-reminder"

@@ -18,6 +18,7 @@ import { formatValuta, formatOre } from '@/lib/utils'
 import { cn } from '@/lib/utils'
 import Link from 'next/link'
 import RemindersWidget from './RemindersWidget'
+import TodoDialog, { type TodoItem } from '@/components/todo/TodoDialog'
 
 const MESI = ['Gen', 'Feb', 'Mar', 'Apr', 'Mag', 'Giu', 'Lug', 'Ago', 'Set', 'Ott', 'Nov', 'Dic']
 
@@ -44,14 +45,14 @@ interface Progetto {
   perTipo: { id: number; codice: string; descrizione: string; oreErogate: number; oreStimate: number | null }[]
 }
 
-interface TodoUrgente {
-  id: string
-  titolo: string
+type TodoUrgente = TodoItem & {
   priorita: 'URGENTE' | 'ALTA'
   stato: 'APERTA' | 'IN_CORSO' | 'IN_ATTESA'
-  scadenza: string | null
-  committente: string | null
-  cliente: string | null
+}
+
+interface Props {
+  committenti: { id: number; ragioneSociale: string }[]
+  clienti: { id: number; ragioneSociale: string; committenteId: number }[]
 }
 
 interface DashboardData {
@@ -209,19 +210,22 @@ function CustomTooltip({ active, payload, label }: any) {
   )
 }
 
-export default function DashboardClient() {
+export default function DashboardClient({ committenti, clienti }: Props) {
   const [anno, setAnno] = useState(new Date().getFullYear())
   const [data, setData] = useState<DashboardData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [editingTodo, setEditingTodo] = useState<TodoItem | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    setLoading(true)
+    // Il loader a pagina intera solo al cambio anno, non al ricaricamento dopo una modifica task
+    if (reloadKey === 0) setLoading(true)
     fetch(`/api/dashboard?anno=${anno}`)
       .then((r) => r.json())
       .then(setData)
       .catch(console.error)
       .finally(() => setLoading(false))
-  }, [anno])
+  }, [anno, reloadKey])
 
   const chartData = (data?.mesiStats ?? []).map((m) => ({
     name: MESI[m.mese - 1],
@@ -292,8 +296,16 @@ export default function DashboardClient() {
                 <div className="divide-y max-h-[420px] overflow-y-auto">
                   {(data?.todoUrgenti ?? []).map((t) => {
                     const scaduta = isScaduta(t.scadenza)
+                    const committente = t.committente?.ragioneSociale ?? t.committenteLibero
+                    const cliente = t.cliente?.ragioneSociale ?? t.clienteLibero
                     return (
-                      <div key={t.id} className="px-4 py-2.5 flex items-start gap-3">
+                      <button
+                        type="button"
+                        key={t.id}
+                        onClick={() => setEditingTodo(t)}
+                        title="Apri per modificare"
+                        className="w-full text-left px-4 py-2.5 flex items-start gap-3 hover:bg-accent/50 transition-colors cursor-pointer"
+                      >
                         <span className={cn(
                           'shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded border mt-0.5',
                           PRIORITA_BADGE[t.priorita]
@@ -303,9 +315,9 @@ export default function DashboardClient() {
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium truncate">{t.titolo}</p>
                           <div className="flex items-center gap-2 flex-wrap mt-0.5">
-                            {t.committente && (
+                            {committente && (
                               <span className="text-xs text-muted-foreground truncate">
-                                {t.committente}{t.cliente ? ` › ${t.cliente}` : ''}
+                                {committente}{cliente ? ` › ${cliente}` : ''}
                               </span>
                             )}
                             <span className="text-xs text-muted-foreground">{STATO_LABEL[t.stato]}</span>
@@ -318,7 +330,7 @@ export default function DashboardClient() {
                             )}
                           </div>
                         </div>
-                      </div>
+                      </button>
                     )
                   })}
                 </div>
@@ -388,6 +400,15 @@ export default function DashboardClient() {
           </div>
         </>
       )}
+
+      <TodoDialog
+        open={editingTodo !== null}
+        onOpenChange={(v) => { if (!v) setEditingTodo(null) }}
+        todo={editingTodo}
+        committenti={committenti}
+        clienti={clienti}
+        onSaved={() => setReloadKey((k) => k + 1)}
+      />
     </div>
   )
 }
