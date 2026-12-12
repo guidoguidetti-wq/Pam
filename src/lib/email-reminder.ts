@@ -50,7 +50,7 @@ async function caricaContenuto() {
         priorita: { in: ['URGENTE', 'ALTA'] },
       },
       orderBy: [{ priorita: 'asc' }, { scadenza: { sort: 'asc', nulls: 'last' } }, { createdAt: 'desc' }],
-      select: { titolo: true, note: true, priorita: true },
+      select: { titolo: true, descrizione: true, note: true, priorita: true },
     }),
   ])
   return { reminders, tasks }
@@ -73,11 +73,13 @@ function componiEmail({ reminders, tasks }: Contenuto) {
   txt.push(`REMINDERS (${reminders.length})`)
   if (reminders.length === 0) txt.push('  Nessun reminder')
   for (const r of reminders) txt.push(`  • ${r.testo.replace(/\r?\n/g, '\n    ')}`)
+  txt.push('', '─'.repeat(40))
   for (const [label, lista] of [['TASK URGENTI', urgenti], ['TASK ALTA PRIORITÀ', alte]] as const) {
     txt.push('', `${label} (${lista.length})`)
     if (lista.length === 0) txt.push('  Nessuno')
     for (const t of lista) {
       txt.push(`  • ${t.titolo}`)
+      if (t.descrizione?.trim()) txt.push(`    ${t.descrizione.trim().replace(/\r?\n/g, '\n    ')}`)
       if (t.note?.trim()) txt.push(`    ${t.note.trim().replace(/\r?\n/g, '\n    ')}`)
     }
   }
@@ -90,6 +92,7 @@ function componiEmail({ reminders, tasks }: Contenuto) {
       : `<ul style="padding-left:20px;margin:0">${lista.map((t) => `
           <li style="margin-bottom:8px">
             <strong>${escapeHtml(t.titolo)}</strong>
+            ${t.descrizione?.trim() ? `<div style="color:#333;font-size:13px;margin-top:2px">${nl2br(t.descrizione.trim())}</div>` : ''}
             ${t.note?.trim() ? `<div style="color:#555;font-size:13px;margin-top:2px">${nl2br(t.note.trim())}</div>` : ''}
           </li>`).join('')}</ul>`}`
 
@@ -101,6 +104,7 @@ function componiEmail({ reminders, tasks }: Contenuto) {
   ${reminders.length === 0
     ? '<p style="color:#888;margin:0">Nessun reminder</p>'
     : `<ul style="padding-left:20px;margin:0">${reminders.map((r) => `<li style="margin-bottom:6px">${nl2br(r.testo)}</li>`).join('')}</ul>`}
+  <hr style="border:none;border-top:1px solid #ccc;margin:24px 0 0">
   ${sezioneTask('Task urgenti', '#b91c1c', urgenti)}
   ${sezioneTask('Task alta priorità', '#c2410c', alte)}
 </body></html>`
