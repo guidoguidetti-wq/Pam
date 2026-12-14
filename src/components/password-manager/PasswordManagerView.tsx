@@ -48,7 +48,7 @@ type Credenziale = CredenzialeRaw & {
   errore: boolean
 }
 
-const BLOCCO_INATTIVITA_MS = 10 * 60 * 1000
+const BLOCCO_INATTIVITA_MS = 60 * 60 * 1000 // 1 ora
 
 const inChiaro = (v: string | null) => v != null && !isCifrato(v)
 
