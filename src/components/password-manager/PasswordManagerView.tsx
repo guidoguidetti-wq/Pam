@@ -5,7 +5,7 @@ import { useFieldArray, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
-import { Plus, Pencil, Trash2, Copy, KeyRound, Search, X, Paperclip, Download, Eye, EyeOff, Lock, ShieldAlert, Square, Columns2 } from 'lucide-react'
+import { Plus, Check, Pencil, Trash2, Copy, KeyRound, Search, X, Paperclip, Download, Eye, EyeOff, Lock, ShieldAlert, Square, Columns2 } from 'lucide-react'
 import VaultLock, { CambiaMasterDialog } from './VaultLock'
 import { cifraTesto, decifraTesto, cifraFile, decifraFile, isCifrato, type VaultConfigDati } from '@/lib/vault-crypto'
 import { Button } from '@/components/ui/button'
@@ -541,6 +541,62 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
     }
   }
 
+  // Modifica in linea di una singola riga (descrizione, utente, password)
+  const [rigaEdit, setRigaEdit] = useState<{ id: number; descrizione: string; utente: string; password: string } | null>(null)
+  const [salvaRiga, setSalvaRiga] = useState(false)
+  // Al blocco della cassaforte non restano dati in chiaro in memoria
+  useEffect(() => { if (!key) setRigaEdit(null) }, [key])
+
+  function aggiornaVoceLocale(credId: number, voceId: number, voce: Voce | null) {
+    setCredenziali(prev => prev.map(c => c.id !== credId ? c : {
+      ...c,
+      voci: voce ? c.voci.map(v => (v.id === voceId ? voce : v)) : c.voci.filter(v => v.id !== voceId),
+    }))
+  }
+
+  async function onSalvaRiga(c: Credenziale) {
+    if (!key || !rigaEdit) return
+    setSalvaRiga(true)
+    try {
+      const res = await fetch(`/api/password-manager/voci/${rigaEdit.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          descrizione: rigaEdit.descrizione || null,
+          utente: await cifraTesto(key, rigaEdit.utente || null),
+          password: await cifraTesto(key, rigaEdit.password || null),
+        }),
+      })
+      if (!res.ok) {
+        toast.error((await res.json().catch(() => ({}))).error ?? 'Errore salvataggio')
+        return
+      }
+      const raw: Voce = await res.json()
+      const voce = { ...raw, utente: await decifraTesto(key, raw.utente), password: await decifraTesto(key, raw.password) }
+      aggiornaVoceLocale(c.id, voce.id, voce)
+      setRigaEdit(null)
+      toast.success('Riga aggiornata')
+    } catch (err) {
+      console.error(err)
+      toast.error('Errore salvataggio')
+    } finally {
+      setSalvaRiga(false)
+    }
+  }
+
+  async function onEliminaRiga(c: Credenziale, v: Voce) {
+    const nome = v.descrizione || v.utente || 'questa riga'
+    if (!confirm(`Eliminare la riga "${nome}" da "${c.sezione}"?${v.fileUrl ? ' Verrà eliminato anche l\'allegato.' : ''}`)) return
+    const res = await fetch(`/api/password-manager/voci/${v.id}`, { method: 'DELETE' })
+    if (res.ok) {
+      aggiornaVoceLocale(c.id, v.id, null)
+      if (rigaEdit?.id === v.id) setRigaEdit(null)
+      toast.success('Riga eliminata')
+    } else {
+      toast.error((await res.json().catch(() => ({}))).error ?? "Errore durante l'eliminazione")
+    }
+  }
+
   const ordina = (items: Credenziale[]) =>
     [...items].sort((a, b) => confronta(a.sezione, b.sezione) || confronta(a.ambiente ?? '', b.ambiente ?? ''))
 
@@ -682,11 +738,59 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
                           <th className="text-left font-medium px-3 py-1">Utente</th>
                           <th className="text-left font-medium px-3 py-1">Password</th>
                           {c.voci.some(v => v.fileUrl) && <th className="text-left font-medium px-3 py-1">File</th>}
+                          <th className="w-14" />
                         </tr>
                       </thead>
                       <tbody className="divide-y">
-                        {c.voci.map(v => (
-                          <tr key={v.id} className="align-top">
+                        {c.voci.map(v => rigaEdit?.id === v.id ? (
+                          <tr key={v.id} className="align-top bg-accent/30">
+                            <td className="px-2 py-1">
+                              <Input
+                                autoFocus
+                                className="h-7 text-xs"
+                                placeholder="Descrizione"
+                                value={rigaEdit.descrizione}
+                                onChange={e => setRigaEdit({ ...rigaEdit, descrizione: e.target.value })}
+                                onKeyDown={e => { if (e.key === 'Enter') onSalvaRiga(c); if (e.key === 'Escape') setRigaEdit(null) }}
+                              />
+                            </td>
+                            <td className="px-2 py-1">
+                              <Input
+                                className="h-7 text-xs font-mono"
+                                placeholder="Utente"
+                                autoComplete="off"
+                                value={rigaEdit.utente}
+                                onChange={e => setRigaEdit({ ...rigaEdit, utente: e.target.value })}
+                                onKeyDown={e => { if (e.key === 'Enter') onSalvaRiga(c); if (e.key === 'Escape') setRigaEdit(null) }}
+                              />
+                            </td>
+                            <td className="px-2 py-1">
+                              <Input
+                                className="h-7 text-xs font-mono"
+                                placeholder="Password"
+                                autoComplete="off"
+                                spellCheck={false}
+                                value={rigaEdit.password}
+                                onChange={e => setRigaEdit({ ...rigaEdit, password: e.target.value })}
+                                onKeyDown={e => { if (e.key === 'Enter') onSalvaRiga(c); if (e.key === 'Escape') setRigaEdit(null) }}
+                              />
+                            </td>
+                            {c.voci.some(x => x.fileUrl) && (
+                              <td className="px-3 py-1.5 max-w-[10rem] text-xs text-muted-foreground truncate">{v.fileNome ?? ''}</td>
+                            )}
+                            <td className="px-1 py-1">
+                              <div className="flex items-center justify-end gap-0.5">
+                                <button type="button" disabled={salvaRiga} onClick={() => onSalvaRiga(c)} title="Salva riga" className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-primary disabled:opacity-30">
+                                  <Check className="h-3.5 w-3.5" />
+                                </button>
+                                <button type="button" disabled={salvaRiga} onClick={() => setRigaEdit(null)} title="Annulla" className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground disabled:opacity-30">
+                                  <X className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ) : (
+                          <tr key={v.id} className="align-top group">
                             <td className="px-3 py-1.5 text-xs">{v.descrizione || <span className="text-muted-foreground">—</span>}</td>
                             <td className="px-3 py-1.5"><CampoCopiabile valore={v.utente} cosa="Utente" /></td>
                             <td className="px-3 py-1.5"><CampoCopiabile valore={v.password} cosa="Password" segreto /></td>
@@ -705,6 +809,27 @@ export default function PasswordManagerView({ clienti }: { clienti: Cliente[] })
                                 ) : null}
                               </td>
                             )}
+                            <td className="px-1 py-1">
+                              <div className="flex items-center justify-end gap-0.5">
+                                <button
+                                  type="button"
+                                  disabled={c.errore}
+                                  onClick={() => setRigaEdit({ id: v.id, descrizione: v.descrizione ?? '', utente: v.utente ?? '', password: v.password ?? '' })}
+                                  title="Modifica riga"
+                                  className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground disabled:opacity-30"
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onEliminaRiga(c, v)}
+                                  title="Elimina riga"
+                                  className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-destructive"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
