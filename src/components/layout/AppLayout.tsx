@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { CalendarDays, Building2, Users, Tag, FolderOpen, FileText, LogOut, ListChecks, LayoutDashboard, Receipt, CheckSquare, Landmark, KeyRound, ChevronDown, ArrowLeftRight, BarChart3, Tags, Settings } from 'lucide-react'
+import { CalendarDays, Building2, Users, Tag, FolderOpen, FileText, LogOut, ListChecks, LayoutDashboard, Receipt, CheckSquare, Landmark, KeyRound, ChevronDown, ArrowLeftRight, BarChart3, Tags, Settings, Menu, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import SidebarBackup from '@/components/layout/SidebarBackup'
 
@@ -39,6 +39,10 @@ const nav: NavItem[] = [
   { href: '/impostazioni', label: 'Impostazioni', icon: Settings },
 ]
 
+// Voci fisse nella barra in basso su mobile (le altre sono nel menu "Altro")
+const NAV_MOBILE = ['/dashboard', '/calendario', '/attivita', '/todo']
+const navMobile = NAV_MOBILE.map(h => nav.find(n => n.href === h)!)
+
 /** Voce di sottomenu attiva: corrispondenza esatta, o prefisso per le voci diverse dalla radice del gruppo */
 function isChildActive(pathname: string, parentHref: string, href: string) {
   if (href === parentHref) return pathname === href
@@ -48,6 +52,10 @@ function isChildActive(pathname: string, parentHref: string, href: string) {
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const [aperti, setAperti] = useState<Record<string, boolean>>({})
+  const [menuMobile, setMenuMobile] = useState(false)
+
+  // Chiude il menu mobile al cambio pagina
+  useEffect(() => { setMenuMobile(false) }, [pathname])
 
   // Apre automaticamente il sottomenu della sezione corrente
   useEffect(() => {
@@ -136,21 +144,79 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
         {children}
       </div>
 
+      {/* Menu completo mobile (pulsante "Altro") */}
+      {menuMobile && (
+        <div className="fixed inset-0 z-40 md:hidden" onClick={() => setMenuMobile(false)}>
+          <div className="absolute inset-0 bg-black/40" />
+          <div
+            className="absolute bottom-14 inset-x-0 max-h-[75vh] overflow-y-auto bg-card border-t rounded-t-xl p-2 space-y-0.5"
+            onClick={e => e.stopPropagation()}
+          >
+            {nav.flatMap(({ href, label, icon, children: sub }) =>
+              sub
+                ? [
+                    { href, label, icon, gruppo: true, attivo: false },
+                    ...sub.map(s => ({ ...s, gruppo: false, sotto: true, attivo: isChildActive(pathname, href, s.href) })),
+                  ]
+                : [{ href, label, icon, gruppo: false, attivo: pathname.startsWith(href) }]
+            ).map(({ href, label, icon: Icon, gruppo, attivo, ...r }) => gruppo ? (
+              <div key={`g-${href}`} className="flex items-center gap-3 px-3 pt-3 pb-1 text-xs font-semibold text-muted-foreground uppercase">
+                <Icon className="h-4 w-4" />
+                {label}
+              </div>
+            ) : (
+              <Link
+                key={href + label}
+                href={href}
+                onClick={() => setMenuMobile(false)}
+                className={cn(
+                  'flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium',
+                  'sotto' in r && 'ml-6',
+                  attivo ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-accent'
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                {label}
+              </Link>
+            ))}
+            <button
+              onClick={() => signOut({ callbackUrl: '/login' })}
+              className="flex w-full items-center gap-3 px-3 py-2.5 mt-1 border-t rounded-md text-sm font-medium text-muted-foreground hover:bg-accent"
+            >
+              <LogOut className="h-4 w-4 shrink-0" />
+              Esci
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Bottom nav mobile */}
       <nav className="fixed bottom-0 inset-x-0 md:hidden bg-card border-t grid grid-cols-5 z-50">
-        {nav.slice(0, 5).map(({ href, label, icon: Icon }) => (
+        {navMobile.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}
+            onClick={() => setMenuMobile(false)}
             className={cn(
               'flex flex-col items-center gap-0.5 py-2 text-[10px]',
-              pathname.startsWith(href) ? 'text-primary' : 'text-muted-foreground'
+              pathname.startsWith(href) && !menuMobile ? 'text-primary' : 'text-muted-foreground'
             )}
           >
             <Icon className="h-5 w-5" />
             {label}
           </Link>
         ))}
+        <button
+          type="button"
+          onClick={() => setMenuMobile(v => !v)}
+          className={cn(
+            'flex flex-col items-center gap-0.5 py-2 text-[10px]',
+            menuMobile || !navMobile.some(n => pathname.startsWith(n.href)) ? 'text-primary' : 'text-muted-foreground'
+          )}
+        >
+          {menuMobile ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          Altro
+        </button>
       </nav>
     </div>
   )
