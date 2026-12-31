@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { AlertTriangle, ChevronDown, FileText, Loader2, Plus, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, FileText, Loader2, Plus, Printer, Trash2, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -141,7 +141,14 @@ export default function RifiutiPanel() {
         <div className="flex flex-wrap gap-2 sm:ml-auto">
           {sel.fileUrl && (
             <Button asChild variant="outline" size="sm">
-              <a href={sel.fileUrl} target="_blank" rel="noreferrer"><FileText className="h-4 w-4 mr-1" />PDF</a>
+              <a href={sel.fileUrl} target="_blank" rel="noreferrer"><FileText className="h-4 w-4 mr-1" />PDF originale</a>
+            </Button>
+          )}
+          {perMese.size > 0 && (
+            <Button asChild variant="outline" size="sm">
+              <a href={`/api/scadenze/${sel.id}/report${mostraPassate ? '?passate=1' : ''}`} target="_blank" rel="noreferrer">
+                <Printer className="h-4 w-4 mr-1" />Stampa elenco
+              </a>
             </Button>
           )}
           {pulsanteUpload}
