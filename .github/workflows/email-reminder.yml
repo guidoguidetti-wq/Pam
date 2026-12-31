@@ -1,5 +1,6 @@
-# Chiama ogni ora l'endpoint cron di PAM: l'app decide se inviare
-# in base all'intervallo (ore) impostato in Impostazioni → Email promemoria.
+# RISERVA: lo scheduler principale sono i cron di vercel.json (uno per ogni ora del giorno).
+# Lo schedule di GitHub salta molte esecuzioni (in pratica parte ogni 4-8 ore), ma recupera
+# un eventuale giro perso. L'app evita da sola i doppi invii.
 # Secrets richiesti nel repo: PAM_URL (es. https://pam.vercel.app) e CRON_SECRET.
 name: Email reminder PAM
 

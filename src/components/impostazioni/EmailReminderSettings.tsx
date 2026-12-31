@@ -9,6 +9,7 @@ import { AlertTriangle, Loader2, Mail, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -19,6 +20,7 @@ const schema = z
   .object({
     attivo: z.boolean(),
     intervalloOre: z.coerce.number().int('Numero intero').min(1, 'Minimo 1 ora').max(720, 'Massimo 720 ore'),
+    oraInvio: z.number().int().min(0).max(23),
     destinatari: z.string().trim().max(2000),
   })
   .superRefine((v, ctx) => {
@@ -33,6 +35,8 @@ type FormValues = z.infer<typeof schema>
 interface Impostazioni {
   attivo: boolean
   intervalloOre: number
+  oraInvio: number
+  prossimoInvio?: string | null
   destinatari: string
   ultimoInvio: string | null
   ultimoEsito: string | null
@@ -46,16 +50,17 @@ export default function EmailReminderSettings() {
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { attivo: false, intervalloOre: 24, destinatari: '' },
+    defaultValues: { attivo: false, intervalloOre: 24, oraInvio: 8, destinatari: '' },
   })
   const attivo = form.watch('attivo')
+  const oraInvio = form.watch('oraInvio')
 
   function carica() {
     return fetch('/api/impostazioni/email-reminder')
       .then((r) => (r.ok ? r.json() : Promise.reject(r)))
       .then((d: Impostazioni) => {
         setInfo(d)
-        form.reset({ attivo: d.attivo, intervalloOre: d.intervalloOre, destinatari: d.destinatari })
+        form.reset({ attivo: d.attivo, intervalloOre: d.intervalloOre, oraInvio: d.oraInvio, destinatari: d.destinatari })
       })
   }
 
@@ -104,9 +109,7 @@ export default function EmailReminderSettings() {
     return <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin" /></div>
   }
 
-  const prossimo = info?.attivo && info.ultimoInvio
-    ? new Date(new Date(info.ultimoInvio).getTime() + info.intervalloOre * 3600_000)
-    : null
+  const prossimo = info?.prossimoInvio ? new Date(info.prossimoInvio) : null
   const fmt = (d: Date) => d.toLocaleString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 
   return (
@@ -139,6 +142,25 @@ export default function EmailReminderSettings() {
         </div>
 
         <div className="space-y-1.5">
+          <Label htmlFor="oraInvio">Ora di invio</Label>
+          <Select
+            value={String(oraInvio)}
+            onValueChange={(v) => form.setValue('oraInvio', Number(v), { shouldDirty: true })}
+          >
+            <SelectTrigger id="oraInvio" className="w-32"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Array.from({ length: 24 }, (_, h) => (
+                <SelectItem key={h} value={String(h)}>{String(h).padStart(2, '0')}:00</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <p className="text-xs text-muted-foreground">
+            L&apos;email parte entro l&apos;ora indicata (es. 08:00 → tra le 08:00 e le 08:59). Con intervalli
+            inferiori a 24 ore è l&apos;ora del primo invio della giornata.
+          </p>
+        </div>
+
+        <div className="space-y-1.5">
           <Label htmlFor="intervalloOre">Invia ogni (ore)</Label>
           <Input id="intervalloOre" type="number" min={1} max={720} className="w-32" {...form.register('intervalloOre')} />
           {form.formState.errors.intervalloOre && (
@@ -163,7 +185,7 @@ export default function EmailReminderSettings() {
 
         <div className="text-xs text-muted-foreground space-y-0.5 border-t pt-3">
           <p>Ultimo invio: {info?.ultimoInvio ? fmt(new Date(info.ultimoInvio)) : 'mai'}</p>
-          {prossimo && <p>Prossimo invio: dal {fmt(prossimo)} (verifica oraria)</p>}
+          {prossimo && <p>Prossimo invio: {fmt(prossimo)} (entro l&apos;ora successiva)</p>}
           {info?.ultimoEsito && (
             <p className={info.ultimoEsito.startsWith('ERRORE') ? 'text-red-600' : undefined}>
               Esito: {info.ultimoEsito}

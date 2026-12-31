@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { signOut } from 'next-auth/react'
-import { CalendarDays, Building2, Users, Tag, FolderOpen, FileText, LogOut, ListChecks, LayoutDashboard, Receipt, CheckSquare, Landmark, KeyRound, ChevronDown, ArrowLeftRight, BarChart3, Tags, Settings, Menu, X } from 'lucide-react'
+import { CalendarDays, Building2, Users, Tag, FolderOpen, FileText, LogOut, ListChecks, LayoutDashboard, Receipt, CheckSquare, Landmark, KeyRound, ChevronDown, ArrowLeftRight, BarChart3, Tags, Settings, Menu, X, CalendarClock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import SidebarBackup from '@/components/layout/SidebarBackup'
 
@@ -26,6 +26,7 @@ const nav: NavItem[] = [
   { href: '/report', label: 'Report', icon: FileText },
   { href: '/fatture-pagamenti', label: 'Fatture e Pagamenti', icon: Receipt },
   { href: '/todo', label: 'Task & Memo', icon: CheckSquare },
+  { href: '/scadenze', label: 'Scadenze', icon: CalendarClock },
   {
     href: '/conti-banca', label: 'Conti Banca', icon: Landmark,
     children: [

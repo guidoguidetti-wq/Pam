@@ -470,10 +470,70 @@ model ImpostazioniEmailReminder {
   id            Int       @id @default(1)
   attivo        Boolean   @default(false)
   intervalloOre Int       @default(24) @map("intervallo_ore")
+  // ora (0-23, Europe/Rome) a cui è ancorato l'invio
+  oraInvio      Int       @default(8) @map("ora_invio")
   destinatari   String    @default("") @db.Text
   ultimoInvio   DateTime? @map("ultimo_invio") @db.Timestamptz
   ultimoEsito   String?   @map("ultimo_esito") @db.Text
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   @@map("impostazioni_email_reminder")
+}
+
+// ─── SCADENZE ──────────────────────────────────────────────
+
+// Scadenziario generico: `tipo` distingue i diversi scadenziari (per ora solo RIFIUTI, vedi src/lib/scadenze.ts)
+model Scadenziario {
+  id                   Int       @id @default(autoincrement())
+  tipo                 String    @db.VarChar(30)
+  nome                 String    @db.VarChar(200)
+  periodoDa            DateTime? @map("periodo_da") @db.Date
+  periodoA             DateTime? @map("periodo_a") @db.Date
+  avvisi               String?   @db.Text
+  fileNome             String?   @map("file_nome") @db.VarChar(500)
+  fileUrl              String?   @map("file_url") @db.Text
+  fileKey              String?   @map("file_key") @db.Text
+  // Email automatica il giorno prima, all'ora impostata (0-23, Europe/Rome)
+  emailAttiva          Boolean   @default(false) @map("email_attiva")
+  oraInvio             Int       @default(18) @map("ora_invio")
+  destinatari          String    @default("") @db.Text
+  // data della scadenza per cui è già partita l'email (evita doppi invii)
+  ultimaDataNotificata DateTime? @map("ultima_data_notificata") @db.Date
+  ultimoInvio          DateTime? @map("ultimo_invio") @db.Timestamptz
+  ultimoEsito          String?   @map("ultimo_esito") @db.Text
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+
+  categorie ScadenzaCategoria[]
+
+  @@index([tipo])
+  @@map("scadenziario")
+}
+
+// Raggruppa le date di uno scadenziario (per i rifiuti: Organico, Vetro, Carta…)
+model ScadenzaCategoria {
+  id             Int     @id @default(autoincrement())
+  scadenziarioId Int     @map("scadenziario_id")
+  nome           String  @db.VarChar(100)
+  colore         String  @default("#6b7280") @db.VarChar(7)
+  // false = esclusa da elenco ed email
+  attiva         Boolean @default(true)
+  ordine         Int     @default(0)
+
+  scadenziario Scadenziario @relation(fields: [scadenziarioId], references: [id], onDelete: Cascade)
+  scadenze     Scadenza[]
+
+  @@index([scadenziarioId])
+  @@map("scadenza_categoria")
+}
+
+model Scadenza {
+  id          Int      @id @default(autoincrement())
+  categoriaId Int      @map("categoria_id")
+  data        DateTime @db.Date
+
+  categoria ScadenzaCategoria @relation(fields: [categoriaId], references: [id], onDelete: Cascade)
+
+  @@unique([categoriaId, data])
+  @@index([data])
+  @@map("scadenza")
 }

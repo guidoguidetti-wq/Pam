@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
-import { destinatariNonValidi, getImpostazioni, parseDestinatari } from '@/lib/email-reminder'
+import { destinatariNonValidi, parseDestinatari } from '@/lib/email'
+import { getImpostazioni, prossimoInvio } from '@/lib/email-reminder'
 
 const schema = z
   .object({
     attivo: z.boolean(),
     intervalloOre: z.number().int().min(1, 'Minimo 1 ora').max(720, 'Massimo 720 ore'),
+    oraInvio: z.number().int().min(0).max(23),
     destinatari: z.string().trim().max(2000),
   })
   .superRefine((v, ctx) => {
@@ -26,7 +28,7 @@ export async function GET() {
 
   try {
     const imp = await getImpostazioni()
-    return NextResponse.json({ ...imp, smtpConfigurato: !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) })
+    return NextResponse.json({ ...imp, prossimoInvio: prossimoInvio(imp), smtpConfigurato: !!(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) })
   } catch (err) {
     console.error(err)
     return NextResponse.json({ error: 'Errore interno' }, { status: 500 })

@@ -1,21 +1,6 @@
-import nodemailer from 'nodemailer'
 import { prisma } from '@/lib/prisma'
-
-// ── Destinatari ─────────────────────────────────────────────────────────────
-
-const emailSchemaRe = /^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+$/
-
-/** Divide "a@x.it; b@y.it" in un array pulito (accetta anche la virgola come separatore) */
-export function parseDestinatari(raw: string): string[] {
-  return raw
-    .split(/[;,]/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-}
-
-export function destinatariNonValidi(raw: string): string[] {
-  return parseDestinatari(raw).filter((e) => !emailSchemaRe.test(e))
-}
+import { escapeHtml, inviaEmail, nl2br, parseDestinatari } from '@/lib/email'
+import { giornoRoma, istanteRoma, oraRoma } from '@/lib/ora-roma'
 
 // ── Impostazioni (riga singola id = 1) ──────────────────────────────────────
 
@@ -27,19 +12,41 @@ export async function getImpostazioni() {
   })
 }
 
+// ── Pianificazione ──────────────────────────────────────────────────────────
+
+type Piano = { intervalloOre: number; oraInvio: number }
+
+/**
+ * Numero progressivo dell'ultimo slot di invio iniziato prima di `d`.
+ * Gli slot sono ancorati all'ora impostata (Europe/Rome) e non all'ultimo invio, così un
+ * giro in ritardo non sposta quelli successivi. Sotto le 24 ore: ora, ora+N, ora+2N… ogni giorno.
+ */
+function slot(d: Date, { intervalloOre, oraInvio }: Piano) {
+  const perGiorno = intervalloOre >= 24 ? 1 : Math.ceil(24 / intervalloOre)
+  let giorno = giornoRoma(d)
+  let ore = oraRoma(d) - oraInvio
+  if (ore < 0) { giorno--; ore += 24 }
+  return giorno * perGiorno + (perGiorno === 1 ? 0 : Math.floor(ore / intervalloOre))
+}
+
+/** Slot da attendere tra due invii (sopra le 24 ore si ragiona a giorni interi) */
+const passo = (p: Piano) => Math.max(1, Math.floor(p.intervalloOre / 24))
+
+function dovuto(p: Piano, ultimoInvio: Date | null, ora = new Date()) {
+  return !ultimoInvio || slot(ora, p) - slot(ultimoInvio, p) >= passo(p)
+}
+
+/** Istante teorico del prossimo invio automatico (null se disattivato) */
+export function prossimoInvio(imp: Piano & { attivo: boolean; ultimoInvio: Date | null }): Date | null {
+  if (!imp.attivo) return null
+  const ora = new Date()
+  if (dovuto(imp, imp.ultimoInvio, ora)) return ora
+  const n = slot(imp.ultimoInvio!, imp) + passo(imp)
+  const perGiorno = imp.intervalloOre >= 24 ? 1 : Math.ceil(24 / imp.intervalloOre)
+  return istanteRoma(Math.floor(n / perGiorno), imp.oraInvio + (n % perGiorno) * imp.intervalloOre)
+}
+
 // ── Contenuto ───────────────────────────────────────────────────────────────
-
-function escapeHtml(s: string) {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-function nl2br(s: string) {
-  return escapeHtml(s).replace(/\r?\n/g, '<br>')
-}
 
 async function caricaContenuto() {
   const [reminders, tasks] = await Promise.all([
@@ -114,40 +121,20 @@ function componiEmail({ reminders, tasks }: Contenuto) {
 
 // ── Invio ───────────────────────────────────────────────────────────────────
 
-function creaTransport() {
-  const host = process.env.SMTP_HOST
-  const user = process.env.SMTP_USER
-  const pass = process.env.SMTP_PASS
-  if (!host || !user || !pass) {
-    throw new Error('SMTP non configurato: impostare SMTP_HOST, SMTP_USER, SMTP_PASS')
-  }
-  const port = Number(process.env.SMTP_PORT ?? 587)
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465,
-    auth: { user, pass },
-  })
-}
-
 export type EsitoInvio =
   | { inviato: true; destinatari: string[]; reminders: number; tasks: number }
   | { inviato: false; motivo: string }
 
 /**
  * Invia l'email di promemoria.
- * @param forza  true = invio manuale ("Invia ora"): ignora intervallo e flag attivo
+ * @param forza  true = invio manuale ("Invia ora"): ignora orario, intervallo e flag attivo
  */
 export async function inviaEmailReminder({ forza = false } = {}): Promise<EsitoInvio> {
   const imp = await getImpostazioni()
 
   if (!forza) {
     if (!imp.attivo) return { inviato: false, motivo: 'Invio automatico disattivato' }
-    if (imp.ultimoInvio) {
-      // tolleranza di 5 minuti per non saltare un giro se il cron parte con qualche secondo di anticipo
-      const prossimo = imp.ultimoInvio.getTime() + imp.intervalloOre * 3600_000 - 5 * 60_000
-      if (Date.now() < prossimo) return { inviato: false, motivo: 'Intervallo non ancora trascorso' }
-    }
+    if (!dovuto(imp, imp.ultimoInvio)) return { inviato: false, motivo: 'Orario di invio non ancora raggiunto' }
   }
 
   const destinatari = parseDestinatari(imp.destinatari)
@@ -159,19 +146,21 @@ export async function inviaEmailReminder({ forza = false } = {}): Promise<EsitoI
   }
 
   const { subject, text, html } = componiEmail(contenuto)
+
+  // Prenota l'invio prima di spedire: due giri contemporanei non mandano due email
+  const prenotato = await prisma.impostazioniEmailReminder.updateMany({
+    where: { id: 1, ultimoInvio: imp.ultimoInvio },
+    data: { ultimoInvio: new Date() },
+  })
+  if (prenotato.count === 0) return { inviato: false, motivo: 'Invio già in corso' }
+
   try {
-    await creaTransport().sendMail({
-      from: process.env.SMTP_FROM ?? process.env.SMTP_USER,
-      to: destinatari.join(', '),
-      subject,
-      text,
-      html,
-    })
+    await inviaEmail({ destinatari, subject, text, html })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     await prisma.impostazioniEmailReminder.update({
       where: { id: 1 },
-      data: { ultimoEsito: `ERRORE ${new Date().toISOString()}: ${msg}`.slice(0, 1000) },
+      data: { ultimoInvio: imp.ultimoInvio, ultimoEsito: `ERRORE ${new Date().toISOString()}: ${msg}`.slice(0, 1000) },
     })
     throw err
   }
@@ -179,7 +168,6 @@ export async function inviaEmailReminder({ forza = false } = {}): Promise<EsitoI
   await prisma.impostazioniEmailReminder.update({
     where: { id: 1 },
     data: {
-      ultimoInvio: new Date(),
       ultimoEsito: `OK — inviata a ${destinatari.length} destinatari`,
     },
   })
